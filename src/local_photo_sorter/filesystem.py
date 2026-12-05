@@ -32,11 +32,12 @@ class DuplicateGroup:
 
 def validate_directories(source: Path, destination: Path) -> tuple[Path, Path]:
     """Validate and normalize source and destination directories."""
-    source = source.expanduser().resolve(strict=True)
-    if not source.is_dir():
-        raise ValueError(f"Source is not a directory: {source}")
+    source = source.expanduser()
     if source.is_symlink():
         raise ValueError("A symbolic link cannot be used as the source directory")
+    source = source.resolve(strict=True)
+    if not source.is_dir():
+        raise ValueError(f"Source is not a directory: {source}")
 
     destination = destination.expanduser().resolve(strict=False)
     if destination == source or source in destination.parents:
@@ -73,20 +74,23 @@ def sha256_file(path: Path, chunk_size: int = 1024 * 1024) -> str:
     return digest.hexdigest()
 
 
-def find_exact_duplicates(files: Iterable[Path]) -> list[DuplicateGroup]:
-    """Find byte-identical files without modifying them."""
+def find_exact_duplicates(files: Iterable[Path]) -> tuple[list[DuplicateGroup], list[tuple[Path, str]]]:
+    """Find byte-identical files and return per-file read errors separately."""
     by_digest: dict[str, list[Path]] = {}
+    errors: list[tuple[Path, str]] = []
     for path in files:
         try:
             digest = sha256_file(path)
-        except OSError:
+        except OSError as error:
+            errors.append((path, str(error)))
             continue
         by_digest.setdefault(digest, []).append(path)
-    return [
+    groups = [
         DuplicateGroup(digest, tuple(paths))
         for digest, paths in sorted(by_digest.items())
         if len(paths) > 1
     ]
+    return groups, errors
 
 
 def _same_content(source: Path, destination: Path) -> bool:
@@ -102,7 +106,7 @@ def copy_without_overwrite(source: Path, destination: Path) -> CopyResult:
     """Copy one file atomically where possible, never replacing an existing path."""
     if source.is_symlink() or not source.is_file():
         return CopyResult(source, destination, "skipped", "source is not a regular file")
-    if destination.exists():
+    if destination.exists() or destination.is_symlink():
         if destination.is_symlink():
             return CopyResult(source, destination, "conflict", "destination is a symbolic link")
         if _same_content(source, destination):

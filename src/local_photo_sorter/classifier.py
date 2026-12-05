@@ -5,7 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import pillow_heif
 from PIL import Image, UnidentifiedImageError
+
+pillow_heif.register_heif_opener()
 
 SUPPORTED_EXTENSIONS = {
     ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".heic", ".heif"
@@ -35,7 +38,7 @@ def load_rgb_image(path: Path) -> Image.Image:
 
 
 class ClipClassifier:
-    """Lazy-loaded OpenCLIP classifier; no network calls except model-weight retrieval."""
+    """Lazy-loaded OpenCLIP classifier; photo bytes remain on the local machine."""
 
     def __init__(self, model_name: str = "ViT-B-32", device: str = "auto") -> None:
         self.model_name = model_name

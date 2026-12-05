@@ -26,6 +26,13 @@ def test_invalid_image_raises_clear_value_error(tmp_path: Path) -> None:
         load_rgb_image(path)
 
 
+def test_invalid_exif_does_not_block_pixel_classification(tmp_path: Path) -> None:
+    image_path = tmp_path / "no-exif.png"
+    Image.new("RGB", (8, 8), (10, 20, 30)).save(image_path)
+    image = load_rgb_image(image_path)
+    assert image.size == (8, 8)
+
+
 def test_categories_have_stable_order() -> None:
     assert tuple(CATEGORIES) == (
         "people", "docs", "memes", "screenshots",

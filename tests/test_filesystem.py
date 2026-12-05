@@ -26,6 +26,18 @@ def test_validate_rejects_file_as_source(tmp_path: Path) -> None:
         validate_directories(source, tmp_path / "output")
 
 
+def test_validate_rejects_symlink_source(tmp_path: Path) -> None:
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "link"
+    try:
+        link.symlink_to(real, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are unavailable")
+    with pytest.raises(ValueError, match="symbolic link"):
+        validate_directories(link, tmp_path / "out")
+
+
 def test_duplicate_names_do_not_overwrite(tmp_path: Path) -> None:
     first = tmp_path / "one" / "photo.jpg"
     second = tmp_path / "two" / "photo.jpg"
@@ -92,15 +104,17 @@ def test_duplicate_detection_is_read_only(tmp_path: Path) -> None:
     second = tmp_path / "b.jpg"
     first.write_bytes(b"identical")
     second.write_bytes(b"identical")
-    groups = find_exact_duplicates([first, second])
+    groups, errors = find_exact_duplicates([first, second])
     assert len(groups) == 1
+    assert errors == []
     assert first.read_bytes() == second.read_bytes() == b"identical"
 
 
-def test_unreadable_file_is_reported_as_io_error(tmp_path: Path) -> None:
+def test_unreadable_file_is_reported(tmp_path: Path) -> None:
     missing = tmp_path / "missing.jpg"
-    with pytest.raises(OSError):
-        copy_without_overwrite(missing, tmp_path / "out.jpg") if False else missing.open("rb")
+    groups, errors = find_exact_duplicates([missing])
+    assert groups == []
+    assert errors and errors[0][0] == missing
 
 
 def test_repeat_plan_does_not_overwrite_existing_photo(tmp_path: Path) -> None:

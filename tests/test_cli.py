@@ -12,7 +12,7 @@ def test_duplicates_command_never_deletes(tmp_path, capsys) -> None:
     image.write_bytes(b"not decoded by hash scanner")
     assert main(["duplicates", str(tmp_path)]) == 0
     assert image.exists()
-    assert "never" not in capsys.readouterr().out.lower() or image.exists()
+    assert "No files were modified" in capsys.readouterr().out
 
 
 def test_invalid_source_returns_usage_error(tmp_path) -> None:

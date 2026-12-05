@@ -6,7 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from .classifier import CATEGORIES, ClipClassifier, SUPPORTED_EXTENSIONS
+from .classifier import ClipClassifier, SUPPORTED_EXTENSIONS
 from .filesystem import (
     apply_copy_plan,
     find_exact_duplicates,
@@ -63,15 +63,19 @@ def _run_sort(args: argparse.Namespace) -> int:
     classifier = ClipClassifier(args.model, args.device)
     plan: list[tuple[Path, Path]] = []
     errors = 0
-    for path in files:
+    for index, path in enumerate(files):
         try:
             category = classifier.classify(path)
             plan.append((path, plan_destination(path, destination, category)))
-        except (OSError, RuntimeError, ValueError) as error:
+        except ValueError as error:
             errors += 1
             print(f"skip: {path}: {error}", file=sys.stderr)
+        except (OSError, RuntimeError) as error:
+            errors += len(files) - index
+            print(f"batch aborted at {path}: {error}", file=sys.stderr)
+            break
 
-    print(f"Classified: {len(plan)} | Skipped: {errors}")
+    print(f"Classified: {len(plan)} | Skipped/errors: {errors}")
     if args.apply and not args.yes and not _confirm():
         print("Cancelled; no files were copied.")
         return 1
@@ -90,18 +94,20 @@ def _run_sort(args: argparse.Namespace) -> int:
 
 def _run_duplicates(args: argparse.Namespace) -> int:
     source = args.source.expanduser()
-    if not source.exists() or not source.is_dir() or source.is_symlink():
-        print(f"error: source must be an existing directory: {source}", file=sys.stderr)
+    if source.is_symlink() or not source.exists() or not source.is_dir():
+        print(f"error: source must be an existing non-symlink directory: {source}", file=sys.stderr)
         return 2
     files = list(iter_image_files(source.resolve(), SUPPORTED_EXTENSIONS))
-    groups = find_exact_duplicates(files)
-    print(f"Scanned: {len(files)} | Duplicate groups: {len(groups)}")
+    groups, errors = find_exact_duplicates(files)
+    print(f"Scanned: {len(files)} | Duplicate groups: {len(groups)} | Read errors: {len(errors)}")
     for group in groups:
         print(f"sha256:{group.digest}")
         for path in group.paths:
             print(f"  {path}")
+    for path, error in errors:
+        print(f"error: {path}: {error}", file=sys.stderr)
     print("No files were modified. Duplicate removal is intentionally unsupported.")
-    return 0
+    return 1 if errors else 0
 
 
 def main(argv: list[str] | None = None) -> int:
