@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -62,6 +64,16 @@ def load_rgb_image(path: Path) -> Image.Image:
         Image.DecompressionBombError,
     ) as error:
         raise ValueError(f"Unreadable or unsupported image: {path}: {error}") from error
+
+
+def select_category(scores: Sequence[float]) -> str:
+    """Select the highest-scoring category, keeping the first category on ties."""
+    if len(scores) != len(CATEGORIES):
+        raise ValueError(f"Expected {len(CATEGORIES)} category scores, received {len(scores)}")
+    if not all(math.isfinite(score) for score in scores):
+        raise ValueError("Category scores must be finite numbers")
+    best_index = max(range(len(scores)), key=scores.__getitem__)
+    return tuple(CATEGORIES)[best_index]
 
 
 class ClipClassifier:
@@ -125,4 +137,4 @@ class ClipClassifier:
             features = self._model.encode_image(tensor)
             features = features / features.norm(dim=-1, keepdim=True)
             similarities = features @ self._category_features.T
-        return tuple(CATEGORIES)[int(similarities.argmax(dim=-1).item())]
+        return select_category(similarities[0].tolist())
