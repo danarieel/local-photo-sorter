@@ -41,7 +41,6 @@ def build_parser() -> argparse.ArgumentParser:
         "duplicates", help="Report exact duplicates; this command never deletes files"
     )
     duplicates_parser.add_argument("source", type=Path)
-    duplicates_parser.add_argument("--verbose", action="store_true")
     return parser
 
 
@@ -86,7 +85,7 @@ def _run_sort(args: argparse.Namespace) -> int:
 
     results = apply_copy_plan(plan, dry_run=not args.apply)
     for result in results:
-        if args.verbose or result.status not in {"would_copy", "copied", "already_present"}:
+        if not args.apply or args.verbose or result.status in {"conflict", "error", "skipped"}:
             message = (
                 f"{result.status}: {result.source} -> "
                 f"{result.destination} {result.detail}"

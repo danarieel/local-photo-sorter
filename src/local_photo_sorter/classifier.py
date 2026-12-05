@@ -55,7 +55,12 @@ def load_rgb_image(path: Path) -> Image.Image:
             image.seek(0)
             image.load()
             return image.convert("RGB")
-    except (OSError, ValueError, UnidentifiedImageError) as error:
+    except (
+        OSError,
+        ValueError,
+        UnidentifiedImageError,
+        Image.DecompressionBombError,
+    ) as error:
         raise ValueError(f"Unreadable or unsupported image: {path}: {error}") from error
 
 

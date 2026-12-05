@@ -60,7 +60,7 @@ The first classifier run may download model weights through OpenCLIP. Photos and
 
 ## Quick Start
 
-Preview classification and planned copies. This command does not create output files:
+Preview classification and planned copies. This command does not create output files and prints every planned source-to-destination path:
 
 ```bash
 local-photo-sorter sort ./photos ./sorted --device auto
@@ -110,7 +110,7 @@ local-photo-sorter sort SOURCE DESTINATION
 ### duplicates
 
 ```text
-local-photo-sorter duplicates SOURCE [--verbose]
+local-photo-sorter duplicates SOURCE
 ```
 
 Scans supported regular files and reports byte-identical groups using SHA-256. It has no deletion option by design.
