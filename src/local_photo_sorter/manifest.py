@@ -67,11 +67,13 @@ def is_processed(entry: ManifestEntry | None, source: Path) -> bool:
         return False
     try:
         info = source.stat()
+        destination = Path(entry.dest)
         return (
             entry.src == str(source.resolve())
             and entry.size == info.st_size
             and entry.mtime_ns == info.st_mtime_ns
-            and Path(entry.dest).is_file()
+            and not destination.is_symlink()
+            and destination.is_file()
         )
     except OSError:
         return False

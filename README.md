@@ -26,9 +26,10 @@ source .venv/bin/activate
 
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+python -m pip install -e . --no-deps
 ```
 
-The default `torch==2.5.1` and `torchvision==0.20.1` pins are compatible with the CUDA 12.1 wheel channel. For CUDA 12.1, install the matching PyTorch wheels using:
+The default `torch==2.5.1` and `torchvision==0.20.1` pins match the CUDA 12.1 PyTorch wheel pair. For CUDA 12.1, install the matching PyTorch wheels using:
 
 ```bash
 python -m pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu121

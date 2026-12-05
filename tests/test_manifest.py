@@ -29,6 +29,20 @@ def test_manifest_round_trip_and_processed_check(tmp_path: Path) -> None:
     assert is_processed(latest_entries(loaded)[str(source.resolve())], source)
 
 
+def test_manifest_does_not_treat_symlink_destination_as_processed(tmp_path: Path) -> None:
+    source = tmp_path / "source.jpg"
+    outside = tmp_path / "outside.jpg"
+    source.write_bytes(b"source")
+    outside.write_bytes(b"outside")
+    link = tmp_path / "link.jpg"
+    try:
+        link.symlink_to(outside)
+    except (OSError, NotImplementedError):
+        return
+    record = make_entry(source, link)
+    assert not is_processed(record, source)
+
+
 def test_failed_manifest_entry_is_not_processed(tmp_path: Path) -> None:
     source = tmp_path / "source.jpg"
     source.write_bytes(b"x")

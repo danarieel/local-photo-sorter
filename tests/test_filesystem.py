@@ -72,11 +72,60 @@ def test_choose_destination_identical_size_and_mtime_is_existing(tmp_path: Path)
     assert state == "already_present"
 
 
+def test_choose_destination_does_not_follow_file_symlink(tmp_path: Path) -> None:
+    source = tmp_path / "source.jpg"
+    source.write_bytes(b"source")
+    outside = tmp_path / "outside.jpg"
+    outside.write_bytes(b"outside")
+    category = tmp_path / "out" / "people"
+    category.mkdir(parents=True)
+    try:
+        (category / source.name).symlink_to(outside)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are unavailable")
+    selected, state = choose_destination(source, tmp_path / "out", "people")
+    assert state == "new"
+    assert selected.parent == category
+    assert selected.name != source.name
+    assert outside.read_bytes() == b"outside"
+
+
+def test_choose_destination_rejects_symlink_category_directory(tmp_path: Path) -> None:
+    source = tmp_path / "source.jpg"
+    source.write_bytes(b"source")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    output = tmp_path / "out"
+    output.mkdir()
+    try:
+        (output / "people").symlink_to(outside, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are unavailable")
+    with pytest.raises(ValueError, match="symbolic link"):
+        choose_destination(source, output, "people")
+
+
 def test_iter_skips_no_extension_and_directory_named_jpg(tmp_path: Path) -> None:
     (tmp_path / "folder.jpg").mkdir()
     (tmp_path / "no-extension").write_bytes(b"x")
     (tmp_path / "yes.jpg").write_bytes(b"x")
     assert list(iter_image_files(tmp_path, {".jpg"})) == [tmp_path / "yes.jpg"]
+
+
+def test_iter_skips_symlink_files_and_directories(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    real = root / "real.jpg"
+    real.write_bytes(b"data")
+    target_dir = root / "nested"
+    target_dir.mkdir()
+    (target_dir / "inside.jpg").write_bytes(b"data")
+    try:
+        (root / "alias.jpg").symlink_to(real)
+        (root / "linked-dir").symlink_to(target_dir, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are unavailable")
+    assert list(iter_image_files(root, {".jpg"})) == [real, target_dir / "inside.jpg"]
 
 
 def test_duplicate_keeper_is_deterministic_and_empty_files_ignored(tmp_path: Path) -> None:

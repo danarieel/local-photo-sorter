@@ -147,11 +147,16 @@ def _same_content(source: Path, destination: Path) -> bool:
 
 
 def choose_destination(source: Path, root: Path, category: str) -> tuple[Path, str]:
-    """Choose a collision-safe destination and report whether it already exists."""
+    """Choose a collision-safe destination without following output symlinks."""
     if not category or Path(category).name != category or category in {".", ".."}:
         raise ValueError(f"Invalid category name: {category!r}")
-    candidate = (root / category / source.name).resolve(strict=False)
     resolved_root = root.resolve(strict=False)
+    category_root = resolved_root / category
+    if category_root.is_symlink():
+        raise ValueError(f"Category destination must not be a symbolic link: {category_root}")
+    if category_root.exists() and not category_root.is_dir():
+        raise ValueError(f"Category destination is not a directory: {category_root}")
+    candidate = category_root / source.name
     if resolved_root not in candidate.parents:
         raise ValueError("Resolved destination escapes the output directory")
     if not candidate.exists() and not candidate.is_symlink():
