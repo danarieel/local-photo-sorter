@@ -1,273 +1,198 @@
 # local-photo-sorter
 
-[English](#english) | [Русский](#русский)
+A local-first command-line application that classifies images with OpenCLIP and copies them into category directories. Source files are never moved or deleted. File-writing operations are disabled by default and never overwrite an existing destination.
 
----
+## Features
 
-## Русский
+- Local image classification using OpenCLIP and PyTorch.
+- CPU and NVIDIA CUDA inference.
+- Eight configurable prompt-based categories.
+- Dry-run by default; copying requires `--apply` and explicit confirmation.
+- Collision-safe copy operations. Existing files are never overwritten.
+- Exact duplicate reporting using streaming SHA-256 hashes.
+- Per-file error reporting and batch summaries.
+- Symbolic links are excluded from source scans.
+- No photo or EXIF upload to a remote service.
 
-Локальный инструмент для автоматической сортировки фотографий по категориям с помощью CLIP. Изображения обрабатываются на компьютере пользователя: загрузка фотографий в облачные сервисы не требуется.
+## Supported Formats
 
-Проект предназначен для пакетной организации локальных фотоархивов и поиска точных дубликатов.
+JPEG, PNG, WebP, BMP, GIF, HEIC, and HEIF. Animated formats are classified using their first frame. Actual decoding support depends on the installed Pillow and pillow-heif versions.
 
-### Возможности
+## Classification Rules
 
-- Классификация изображений по восьми категориям: people, docs, memes, screenshots, animals, landscapes, food и other.
-- Локальный inference через OpenCLIP и PyTorch.
-- Поддержка NVIDIA CUDA и CPU.
-- Выбор модели CLIP: ViT-B-32 или ViT-L-14.
-- Пакетная обработка изображений с настраиваемым размером batch.
-- Копирование файлов в каталоги категорий без изменения оригиналов.
-- Повторный поиск необработанных файлов.
-- Поиск точных дубликатов по MD5-хешу с подтверждением перед удалением.
-- Поддержка JPEG, PNG, WebP, BMP, GIF, HEIC и HEIF.
+The classifier compares an image embedding with text-prompt embeddings for these categories:
 
-### Стек
-
-- Python 3.11
-- PyTorch
-- OpenCLIP
-- Pillow, pillow-heif
-- tqdm
-- CUDA (опционально)
-
-### Требования
-
-- Python 3.11.
-- Для GPU-ускорения: совместимая NVIDIA GPU и установленная версия PyTorch с поддержкой CUDA.
-- Для CPU-режима видеокарта NVIDIA не требуется.
-- Свободное место для модели и кэша весов. При первом запуске OpenCLIP может загрузить выбранные веса.
-
-### Быстрый старт
-
-Клонировать репозиторий:
-
-```bash
-git clone https://github.com/danarieel/local-photo-sorter.git
-cd local-photo-sorter
-```
-
-Установить PyTorch. Для CUDA выберите команду установки, соответствующую вашей версии CUDA, на официальной странице PyTorch. Пример для CUDA 12.1:
-
-```bash
-python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
-```
-
-Установить зависимости проекта:
-
-```bash
-python -m pip install open-clip-torch Pillow pillow-heif tqdm
-```
-
-Запустить интерактивное меню:
-
-```bash
-python main.py
-```
-
-### Параметры запуска
-
-Параметры можно передать при запуске. Если они не указаны, используются ViT-L-14, автоматический выбор устройства и batch size 16.
-
-```bash
-python main.py --model ViT-B-32 --device auto --batch-size 16
-```
-
-| Параметр | Значения | По умолчанию | Описание |
-|---|---|---|---|
-| `--model` | `ViT-B-32`, `ViT-L-14` | `ViT-L-14` | Модель классификации |
-| `--device` | `auto`, `cpu`, `cuda` | `auto` | Устройство для inference |
-| `--batch-size` | целое число больше 0 | `16` | Количество изображений в batch |
-
-`auto` выбирает CUDA, если она доступна, иначе CPU. Если явно указать `--device cuda` без доступной CUDA, программа завершится с ошибкой.
-
-ViT-B-32 обычно требует меньше ресурсов и подходит для более быстрого запуска. ViT-L-14 использует более крупную модель и может давать другое качество классификации, но требует больше вычислительных ресурсов. Фактическая скорость зависит от GPU, размера изображений и batch size.
-
-### Меню
-
-| Пункт | Действие |
-|---|---|
-| `1` | Классифицировать изображения и скопировать их в каталоги категорий |
-| `2` | Найти файлы из исходной папки, отсутствующие в каталоге результата |
-| `3` | Найти точные дубликаты и предложить удалить лишние копии |
-| `0` | Завершить работу |
-
-### Категории
-
-| Каталог | Содержимое |
-|---|---|
-| `people` | Люди, портреты и групповые фотографии |
-| `docs` | Документы, чеки, удостоверения и изображения с текстом |
-| `memes` | Мемы и юмористические изображения |
-| `screenshots` | Скриншоты приложений, игр, сайтов и переписок |
-| `animals` | Домашние и дикие животные |
-| `landscapes` | Природа, пейзажи, горы, море и небо |
-| `food` | Еда и напитки |
-| `other` | Прочие изображения |
-
-### Принцип работы
-
-1. OpenCLIP кодирует текстовые описания категорий в векторы признаков.
-2. Для каждого изображения модель вычисляет вектор признаков.
-3. Сходство векторов изображения и категорий сравнивается по cosine similarity.
-4. Изображение относится к категории с максимальным значением сходства.
-5. Исходный файл копируется в соответствующий каталог результата.
-
-Поиск дубликатов выполняется отдельно: программа вычисляет MD5-хеши файлов и группирует совпадающие значения. Перед удалением требуется явное подтверждение пользователя.
-
-### Структура проекта
-
-```text
-local-photo-sorter/
-├── main.py
-├── README.md
-└── LICENSE
-```
-
-### Ограничения
-
-- Классификация основана на сходстве изображения с заранее заданными текстовыми описаниями, а не на обученной под конкретный архив модели.
-- Ошибочная или неоднозначная классификация возможна; результат следует проверять перед дальнейшей обработкой.
-- Поиск дубликатов находит только побайтно идентичные файлы. Изображения с разным разрешением или сжатием не считаются дубликатами.
-- Пункт поиска пропущенных файлов сопоставляет файлы по имени без расширения; одинаковые имена в разных исходных каталогах могут приводить к неоднозначности.
-- Удаление дубликатов необратимо. Перед подтверждением проверьте список файлов и наличие резервной копии.
-- Скорость и потребление памяти зависят от выбранной модели, устройства и размера batch.
-
-### Лицензия
-
-MIT. См. [LICENSE](LICENSE).
-
----
-
-## English
-
-A local tool for automatically sorting photos into categories with CLIP. Images are processed on the user's machine; uploading photos to cloud services is not required.
-
-The project is intended for batch organization of local photo collections and exact duplicate detection.
-
-### Features
-
-- Image classification into eight categories: people, docs, memes, screenshots, animals, landscapes, food, and other.
-- Local inference powered by OpenCLIP and PyTorch.
-- NVIDIA CUDA and CPU support.
-- Selectable CLIP models: ViT-B-32 and ViT-L-14.
-- Batch image processing with a configurable batch size.
-- Copies files into category directories without modifying originals.
-- Finds files that were not processed during an earlier run.
-- Detects exact duplicates by MD5 hash and asks for confirmation before deletion.
-- Supports JPEG, PNG, WebP, BMP, GIF, HEIC, and HEIF.
-
-### Stack
-
-- Python 3.11
-- PyTorch
-- OpenCLIP
-- Pillow, pillow-heif
-- tqdm
-- CUDA (optional)
-
-### Requirements
-
-- Python 3.11.
-- For GPU acceleration: a compatible NVIDIA GPU and a CUDA-enabled PyTorch installation.
-- NVIDIA hardware is not required for CPU mode.
-- Free disk space for model weights and cache. OpenCLIP may download the selected weights on the first run.
-
-### Quick Start
-
-Clone the repository:
-
-```bash
-git clone https://github.com/danarieel/local-photo-sorter.git
-cd local-photo-sorter
-```
-
-Install PyTorch. For CUDA, use the installation command matching your CUDA version from the official PyTorch website. CUDA 12.1 example:
-
-```bash
-python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
-```
-
-Install project dependencies:
-
-```bash
-python -m pip install open-clip-torch Pillow pillow-heif tqdm
-```
-
-Start the interactive menu:
-
-```bash
-python main.py
-```
-
-### Command-line Options
-
-Options can be passed at startup. Defaults are ViT-L-14, automatic device selection, and batch size 16.
-
-```bash
-python main.py --model ViT-B-32 --device auto --batch-size 16
-```
-
-| Option | Values | Default | Description |
-|---|---|---|---|
-| `--model` | `ViT-B-32`, `ViT-L-14` | `ViT-L-14` | Classification model |
-| `--device` | `auto`, `cpu`, `cuda` | `auto` | Inference device |
-| `--batch-size` | integer greater than 0 | `16` | Number of images per batch |
-
-`auto` selects CUDA when available and falls back to CPU otherwise. If `--device cuda` is requested but CUDA is unavailable, the program exits with an error.
-
-ViT-B-32 generally requires fewer resources and is suitable for a faster run. ViT-L-14 is a larger model and may produce different classification quality, but requires more compute resources. Actual performance depends on the GPU, image dimensions, and batch size.
-
-### Menu
-
-| Option | Action |
-|---|---|
-| `1` | Classify images and copy them into category directories |
-| `2` | Find source files missing from the output directory |
-| `3` | Find exact duplicates and offer to delete extra copies |
-| `0` | Exit |
-
-### Categories
-
-| Directory | Contents |
-|---|---|
-| `people` | People, portraits, and group photos |
-| `docs` | Documents, receipts, IDs, and text images |
+| Category | Prompt intent |
+| --- | --- |
+| `people` | People, portraits, selfies, and groups |
+| `docs` | Documents, receipts, and handwriting |
 | `memes` | Memes and humorous images |
-| `screenshots` | App, game, website, and chat screenshots |
-| `animals` | Domestic and wild animals |
-| `landscapes` | Nature, landscapes, mountains, sea, and sky |
-| `food` | Food and drinks |
-| `other` | Other images |
+| `screenshots` | App, desktop, and website screenshots |
+| `animals` | Pets and wildlife |
+| `landscapes` | Nature, scenery, mountains, and sunsets |
+| `food` | Meals, dishes, and drinks |
+| `other` | General objects and fallback content |
 
-### How It Works
+The category with the highest cosine similarity is selected. This is zero-shot classification, not a guarantee of semantic correctness. Prompt definitions and category order are fixed in `classifier.py`.
 
-1. OpenCLIP encodes category text prompts into feature vectors.
-2. The model computes a feature vector for each image.
-3. Image and category vectors are compared using cosine similarity.
-4. The image is assigned to the category with the highest similarity score.
-5. The source file is copied into the corresponding output directory.
+Classification uses image pixels only. The application does not extract EXIF timestamps or use file dates, so timezone conversion and date-based fallback rules do not apply. Images are decoded to RGB; GIF uses its first frame. Copy operations preserve source filesystem metadata with `copystat`, including timestamps and available permission bits. EXIF data embedded in the image file remains unchanged because the original file bytes are copied.
 
-Duplicate detection is a separate operation: the program calculates MD5 hashes and groups files with matching hashes. Explicit user confirmation is required before deletion.
+## Installation
 
-### Project Structure
+Python 3.11 or newer is required.
 
-```text
-local-photo-sorter/
-├── main.py
-├── README.md
-└── LICENSE
+Create and activate a virtual environment, then install the package and AI dependencies:
+
+```bash
+python -m venv .venv
+# Linux/macOS
+source .venv/bin/activate
+# Windows PowerShell
+.venv\Scripts\Activate.ps1
+
+python -m pip install --upgrade pip
+python -m pip install -e ".[ai]"
 ```
 
-### Limitations
+For NVIDIA CUDA, install the PyTorch build that matches the host's CUDA setup before or instead of installing the generic PyTorch dependency. See the [official PyTorch installation selector](https://pytorch.org/get-started/locally/).
 
-- Classification relies on similarity to predefined text prompts, not a model trained specifically for the user's photo collection.
-- Ambiguous images may be misclassified; review the output before further use.
-- Duplicate detection only finds byte-identical files. Images with different resolutions or compression are not treated as duplicates.
-- The missing-file check matches files by filename without extension; identical names in different source directories may cause ambiguity.
-- Duplicate deletion is irreversible. Review the file list and ensure a backup exists before confirming.
-- Runtime and memory usage depend on the selected model, device, and batch size.
+The first classifier run may download model weights through OpenCLIP. Photos and EXIF metadata are not sent to OpenAI, model hosts, or any other remote service.
 
-### License
+## Quick Start
+
+Preview classification and planned copies. This command does not create output files and prints every planned source-to-destination path:
+
+```bash
+local-photo-sorter sort ./photos ./sorted --device auto
+```
+
+Apply the copy plan after reviewing the preview:
+
+```bash
+local-photo-sorter sort ./photos ./sorted --apply
+```
+
+The application asks for the exact confirmation `yes`. For scripted use, `--yes` skips the prompt:
+
+```bash
+local-photo-sorter sort ./photos ./sorted --apply --yes --verbose
+```
+
+Report exact duplicates without modifying any files:
+
+```bash
+local-photo-sorter duplicates ./photos
+```
+
+## CLI Reference
+
+### sort
+
+```text
+local-photo-sorter sort SOURCE DESTINATION
+    [--model {ViT-B-32,ViT-L-14}]
+    [--device {auto,cpu,cuda}]
+    [--apply]
+    [--yes]
+    [--verbose]
+```
+
+| Argument | Description |
+| --- | --- |
+| `SOURCE` | Existing directory to scan recursively |
+| `DESTINATION` | Separate output directory; cannot be inside source |
+| `--model` | OpenCLIP model; default: `ViT-B-32` |
+| `--device` | `auto`, `cpu`, or `cuda`; default: `auto` |
+| `--apply` | Enable copy operations. Without it, the command is a dry-run |
+| `--yes` | Skip interactive confirmation; only meaningful with `--apply` |
+| `--verbose` | Print successful and already-present operations |
+
+### duplicates
+
+```text
+local-photo-sorter duplicates SOURCE
+```
+
+Scans supported regular files and reports byte-identical groups using SHA-256. It has no deletion option by design.
+
+### Exit Codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Completed without reported per-file errors |
+| `1` | User cancelled or one or more files failed/conflicted |
+| `2` | Invalid source/destination or CLI usage |
+
+## Dry Run
+
+Dry-run is the default. It performs classification and reports the intended destination paths, but does not create, rename, move, or delete photo files. Existing identical destinations are reported as `already_present`; different content at the same path is reported as `conflict`.
+
+Use `--apply` only after reviewing the plan. Interactive confirmation is required unless `--yes` is supplied.
+
+## Safety
+
+- Source files are only read. The sorter copies; it does not move or delete photos.
+- No operation overwrites an existing destination. Identical content is treated as already present; different content is a conflict.
+- Copies are staged in a temporary file in the destination directory and published without replacing an existing path. Temporary files are cleaned up after ordinary failures.
+- Symbolic-link files and symbolic-link directories are excluded from scans. A symbolic-link source directory is rejected.
+- The destination cannot equal the source or be nested beneath it.
+- Category names are validated and resolved destinations are checked to remain inside the output directory.
+- Duplicate detection is report-only. Permanent duplicate deletion is intentionally not implemented.
+- File metadata is preserved where supported by the host filesystem. Logs contain paths and error messages, not image contents or EXIF values.
+- Keep a separate backup. Power loss, hardware failure, filesystem bugs, and external modifications cannot be fully rolled back by an application-level copy routine.
+
+## Examples
+
+Synthetic input:
+
+```text
+photos/
+├── trip/
+│   ├── lake.jpg
+│   └── receipt.png
+└── pets/
+    └── cat.jpg
+```
+
+After a successful apply (illustrative categories):
+
+```text
+sorted/
+├── landscapes/
+│   └── lake.jpg
+├── docs/
+│   └── receipt.png
+└── animals/
+    └── cat.jpg
+```
+
+The original `photos/` tree remains unchanged. If `sorted/landscapes/lake.jpg` already exists with different bytes, that item is skipped as a conflict; it is never overwritten.
+
+## Testing
+
+Install development dependencies and run the checks:
+
+```bash
+python -m pip install -e ".[test]"
+python -m compileall -q src tests main.py
+ruff check .
+pytest
+pip-audit
+```
+
+Tests use synthetic images and temporary directories. They do not read personal photo libraries or use external image services.
+
+## Limitations
+
+- Prompt-based classification can be wrong, especially for ambiguous or mixed-content images.
+- Model weights may be downloaded on first use; inference itself is local.
+- HEIC/HEIF decoding depends on platform wheels and codec support.
+- Exact duplicate detection finds byte-identical files only, not visually similar images.
+- Unreadable files are skipped and reported. Insufficient disk space and filesystem permission errors can interrupt an individual copy; other planned files continue.
+- The application does not extract EXIF dates, normalize timezones, or classify by capture date.
+- Hard-link publication requires filesystem support for hard links. Unsupported filesystems may report a copy error rather than falling back to an overwrite-prone operation.
+- Atomicity and metadata preservation depend on filesystem and operating-system behavior.
+
+## License
 
 MIT. See [LICENSE](LICENSE).

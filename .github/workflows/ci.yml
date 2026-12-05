@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "refactor/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install package and development tools
+        run: |
+          python -m pip install --upgrade pip "setuptools>=84.1.0" wheel
+          python -m pip install -e ".[test]"
+      - name: Compile
+        run: python -m compileall -q src tests main.py
+      - name: Ruff
+        run: ruff check .
+      - name: Tests
+        run: pytest
+      - name: Dependency audit
+        run: pip-audit --skip-editable
+      - name: Package smoke test
+        run: |
+          local-photo-sorter --help
+          python -c "from local_photo_sorter.filesystem import copy_without_overwrite"
