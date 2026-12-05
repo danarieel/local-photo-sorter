@@ -6,7 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from .classifier import ClipClassifier, SUPPORTED_EXTENSIONS
+from .classifier import SUPPORTED_EXTENSIONS, ClipClassifier
 from .filesystem import (
     apply_copy_plan,
     find_exact_duplicates,
@@ -87,7 +87,11 @@ def _run_sort(args: argparse.Namespace) -> int:
     results = apply_copy_plan(plan, dry_run=not args.apply)
     for result in results:
         if args.verbose or result.status not in {"would_copy", "copied", "already_present"}:
-            print(f"{result.status}: {result.source} -> {result.destination} {result.detail}".rstrip())
+            message = (
+                f"{result.status}: {result.source} -> "
+                f"{result.destination} {result.detail}"
+            )
+            print(message.rstrip())
 
     counts: dict[str, int] = {}
     for result in results:

@@ -172,10 +172,14 @@ def apply_copy_plan(
     results: list[CopyResult] = []
     for source, destination in plan:
         if dry_run:
-            status = "would_copy" if not destination.exists() and not destination.is_symlink() else (
-                "already_present" if not destination.is_symlink() and _same_content(source, destination)
-                else "conflict"
-            )
+            if destination.is_symlink():
+                status = "conflict"
+            elif not destination.exists():
+                status = "would_copy"
+            elif _same_content(source, destination):
+                status = "already_present"
+            else:
+                status = "conflict"
             results.append(CopyResult(source, destination, status))
         else:
             results.append(copy_without_overwrite(source, destination))
