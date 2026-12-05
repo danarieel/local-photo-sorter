@@ -1,10 +1,12 @@
 # local-photo-sorter
 
-[English](#features) | [Русский](#русский)
+[EN](#english) | [RU](#русский)
+
+## English
 
 A local-first CLI that classifies images with OpenCLIP and copies them into category folders. Original files are never moved by sorting. Sorting is a dry-run unless `--apply` is supplied.
 
-## Features
+### Features
 
 - Local CLIP inference with ViT-L/14 by default and optional ViT-B/32.
 - CPU and NVIDIA CUDA device selection.
@@ -15,7 +17,7 @@ A local-first CLI that classifies images with OpenCLIP and copies them into cate
 - Error details written to `sorter_errors.log`.
 - Lazy PyTorch/OpenCLIP imports so tests and the CI job do not install the GPU stack.
 
-## Requirements and installation
+### Requirements and installation
 
 Python 3.11 is supported by the pinned dependency set.
 
@@ -45,11 +47,11 @@ python -m pip install Pillow==13.0.0 pillow-heif==1.9.0 open-clip-torch==3.3.0
 
 OpenCLIP may download model weights on first inference. The application does not send local image bytes to a remote inference service. Do not commit model weights or personal photos.
 
-## CLI
+### CLI
 
 Without arguments, `python main.py` opens the interactive menu. The explicit subcommands are:
 
-### Sort
+#### Sort
 
 ```bash
 python main.py sort --input "./photos" --output "./sorted" --dry-run
@@ -58,7 +60,7 @@ python main.py sort --input "./photos" --output "./sorted" --apply
 
 Dry-run is the default. `--apply` performs copies and appends completed or failed records to the manifest. The model defaults to `ViT-L-14`; use `--model ViT-B-32` or `--device cpu|cuda|auto` to override.
 
-### Resume / Find missing
+#### Resume / Find missing
 
 ```bash
 python main.py resume --input "./photos" --output "./sorted" --apply
@@ -70,7 +72,7 @@ The manifest is JSONL and is flushed after each classification batch. A damaged 
 
 If two different source files map to the same category and filename, the sorter uses a short SHA-256 content suffix (and a source-path suffix for a further collision). Existing files are never overwritten. The output directory must be separate from the input directory in both directions; it is also excluded from scanning.
 
-### Dedupe
+#### Dedupe
 
 ```bash
 python main.py dedupe --output "./sorted" --dry-run
@@ -81,7 +83,7 @@ Dry-run is the default and does not change the filesystem. It prints duplicate g
 
 A warning is printed when the dedupe target is the input directory or does not resemble a category output tree / contains files directly at its root. Dedupe should normally target the sorter output, not original photo archives.
 
-## Manifest and errors
+### Manifest and errors
 
 - Manifest: `<output>/.sorter_manifest.jsonl`
 - Error log: `<output>/sorter_errors.log`
@@ -90,7 +92,7 @@ A warning is printed when the dedupe target is the input directory or does not r
 - Sorting copies files with metadata preservation. It never removes originals.
 - CUDA out-of-memory errors trigger cache cleanup and recursive batch-size reduction. A file still failing at batch size one is recorded as failed.
 
-## Tests
+### Tests
 
 The test suite uses synthetic images and temporary directories. It does not load CLIP, use a GPU, access personal photo folders, or make network requests.
 
@@ -102,7 +104,7 @@ pytest
 
 CI runs Ruff and pytest on Python 3.11. The development requirements intentionally exclude PyTorch and OpenCLIP.
 
-## Limitations and owner checklist
+### Limitations and owner checklist
 
 Real CLIP inference on the owner's GPU is not part of CI. Before using the tool on a valuable archive:
 
@@ -113,15 +115,17 @@ Real CLIP inference on the owner's GPU is not part of CI. Before using the tool 
 
 Classification is prompt-based and may be incorrect. Exact duplicate detection finds byte-identical files only. HEIC support depends on the platform codec wheel. Filesystem semantics, permissions, and free space can affect copy operations.
 
-## License
+### License
 
 MIT. See [LICENSE](LICENSE).
+
+---
 
 ## Русский
 
 Локальная CLI-утилита, которая классифицирует изображения с помощью OpenCLIP и копирует их в папки категорий. При сортировке оригиналы не перемещаются. По умолчанию включён dry-run; копирование выполняется только с флагом `--apply`.
 
-## Возможности
+### Возможности
 
 - Локальный CLIP inference: по умолчанию ViT-L/14, опционально ViT-B/32.
 - Выбор CPU или NVIDIA CUDA.
@@ -132,7 +136,7 @@ MIT. See [LICENSE](LICENSE).
 - Подробности ошибок записываются в `sorter_errors.log`.
 - PyTorch/OpenCLIP импортируются лениво: тесты и CI не требуют GPU-стека.
 
-## Требования и установка
+### Требования и установка
 
 Поддерживается Python 3.11.
 
@@ -162,11 +166,11 @@ python -m pip install Pillow==13.0.0 pillow-heif==1.9.0 open-clip-torch==3.3.0
 
 При первом inference OpenCLIP может скачать веса модели. Приложение не отправляет изображения во внешний inference-сервис. Не коммитьте веса моделей и личные фотографии.
 
-## CLI
+### CLI
 
 Без аргументов `python main.py` открывает интерактивное меню. Доступны явные подкоманды.
 
-### Сортировка
+#### Сортировка
 
 ```bash
 python main.py sort --input "./photos" --output "./sorted" --dry-run
@@ -175,7 +179,7 @@ python main.py sort --input "./photos" --output "./sorted" --apply
 
 По умолчанию выполняется dry-run. Флаг `--apply` включает копирование и добавляет успешные или неуспешные записи в манифест. По умолчанию используется `ViT-L-14`; модель и устройство можно переопределить через `--model ViT-B-32` и `--device cpu|cuda|auto`.
 
-### Возобновление и поиск пропусков
+#### Возобновление и поиск пропусков
 
 ```bash
 python main.py resume --input "./photos" --output "./sorted" --apply
@@ -187,7 +191,7 @@ python main.py resume --input "./photos" --output "./sorted" --apply
 
 Если разные исходники получают одинаковые категорию и имя, добавляется короткий SHA-256 суффикс, а при следующем конфликте — суффикс пути. Существующие файлы не перезаписываются. Выходной каталог должен быть отделён от входного в обе стороны; он также исключается из сканирования.
 
-### Поиск дубликатов
+#### Поиск дубликатов
 
 ```bash
 python main.py dedupe --output "./sorted" --dry-run
@@ -198,7 +202,7 @@ python main.py dedupe --output "./sorted" --apply
 
 Файл для сохранения выбирается по самому старому `mtime_ns`, затем по кратчайшему пути и лексикографическому порядку. Пустые файлы исключаются. SHA-256 вычисляется потоково блоками по 1 МиБ. Предупреждение выводится, если целью дедупликации выбран входной каталог или путь не похож на дерево категорий.
 
-## Манифест и ошибки
+### Манифест и ошибки
 
 - Манифест: `<output>/.sorter_manifest.jsonl`.
 - Лог ошибок: `<output>/sorter_errors.log`.
@@ -207,7 +211,7 @@ python main.py dedupe --output "./sorted" --apply
 - Сортировка копирует файлы с сохранением метаданных и никогда не удаляет оригиналы.
 - При CUDA out-of-memory очищается cache и рекурсивно уменьшается размер batch. Если файл не удаётся обработать даже при batch size 1, он отмечается как failed.
 
-## Тестирование
+### Тестирование
 
 Тесты используют синтетические изображения и временные каталоги. Они не загружают CLIP, не используют GPU, не обращаются к личным фотоархивам и не выполняют сетевые запросы.
 
@@ -219,7 +223,7 @@ pytest
 
 CI запускает Ruff и pytest на Python 3.11. В dev-зависимости намеренно не входят PyTorch и OpenCLIP.
 
-## Ограничения и ручная проверка
+### Ограничения и ручная проверка
 
 Реальный CLIP inference на GPU владельца не входит в CI. Перед обработкой ценного архива:
 
@@ -230,6 +234,6 @@ CI запускает Ruff и pytest на Python 3.11. В dev-зависимос
 
 Классификация основана на prompt и может ошибаться. Поиск точных дубликатов обнаруживает только побайтно одинаковые файлы. Поддержка HEIC зависит от codec wheel платформы. На копирование влияют права, свободное место и особенности файловой системы.
 
-## Лицензия
+### Лицензия
 
 MIT. См. [LICENSE](LICENSE).
