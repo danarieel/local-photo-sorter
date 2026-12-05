@@ -16,10 +16,6 @@ from .filesystem import (
 )
 
 
-def _scan_error(error: OSError) -> None:
-    print(f"scan error: {error}", file=sys.stderr)
-
-
 def build_parser() -> argparse.ArgumentParser:
     """Build the command-line parser."""
     parser = argparse.ArgumentParser(
@@ -44,13 +40,6 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _confirm() -> bool:
-    try:
-        return input("Copy files to the destination? Type 'yes' to continue: ").strip() == "yes"
-    except (EOFError, KeyboardInterrupt):
-        return False
-
-
 def _run_sort(args: argparse.Namespace) -> int:
     try:
         source, destination = validate_directories(args.source, args.destination)
@@ -58,14 +47,20 @@ def _run_sort(args: argparse.Namespace) -> int:
         print(f"error: {error}", file=sys.stderr)
         return 2
 
-    files = list(iter_image_files(source, SUPPORTED_EXTENSIONS, on_error=_scan_error))
+    scan_errors: list[OSError] = []
+
+    def report_scan_error(error: OSError) -> None:
+        scan_errors.append(error)
+        print(f"scan error: {error}", file=sys.stderr)
+
+    files = list(iter_image_files(source, SUPPORTED_EXTENSIONS, on_error=report_scan_error))
     if not files:
-        print("No supported image files found.")
-        return 0
+        print(f"No supported image files found. Scan errors: {len(scan_errors)}")
+        return 1 if scan_errors else 0
 
     classifier = ClipClassifier(args.model, args.device)
     plan: list[tuple[Path, Path]] = []
-    errors = 0
+    errors = len(scan_errors)
     for index, path in enumerate(files):
         try:
             category = classifier.classify(path)
@@ -104,9 +99,22 @@ def _run_duplicates(args: argparse.Namespace) -> int:
     if source.is_symlink() or not source.exists() or not source.is_dir():
         print(f"error: source must be an existing non-symlink directory: {source}", file=sys.stderr)
         return 2
-    files = list(iter_image_files(source.resolve(), SUPPORTED_EXTENSIONS, on_error=_scan_error))
+
+    scan_errors: list[OSError] = []
+
+    def report_scan_error(error: OSError) -> None:
+        scan_errors.append(error)
+        print(f"scan error: {error}", file=sys.stderr)
+
+    files = list(
+        iter_image_files(source.resolve(), SUPPORTED_EXTENSIONS, on_error=report_scan_error)
+    )
     groups, errors = find_exact_duplicates(files)
-    print(f"Scanned: {len(files)} | Duplicate groups: {len(groups)} | Read errors: {len(errors)}")
+    error_count = len(scan_errors) + len(errors)
+    print(
+        f"Scanned: {len(files)} | Duplicate groups: {len(groups)} "
+        f"| Read errors: {error_count}"
+    )
     for group in groups:
         print(f"sha256:{group.digest}")
         for path in group.paths:
@@ -114,7 +122,14 @@ def _run_duplicates(args: argparse.Namespace) -> int:
     for path, error in errors:
         print(f"error: {path}: {error}", file=sys.stderr)
     print("No files were modified. Duplicate removal is intentionally unsupported.")
-    return 1 if errors else 0
+    return 1 if error_count else 0
+
+
+def _confirm() -> bool:
+    try:
+        return input("Copy files to the destination? Type 'yes' to continue: ").strip() == "yes"
+    except (EOFError, KeyboardInterrupt):
+        return False
 
 
 def main(argv: list[str] | None = None) -> int:

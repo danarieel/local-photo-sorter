@@ -10,6 +10,7 @@ import tempfile
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import BinaryIO
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,19 @@ class DuplicateGroup:
 
     digest: str
     paths: tuple[Path, ...]
+
+
+def _open_regular_file(path: Path) -> BinaryIO:
+    """Open a regular file without following symlinks where the OS supports it."""
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(path, flags)
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise OSError(f"Not a regular file: {path}")
+        return os.fdopen(descriptor, "rb")
+    except Exception:
+        os.close(descriptor)
+        raise
 
 
 def validate_directories(source: Path, destination: Path) -> tuple[Path, Path]:
@@ -74,9 +88,9 @@ def iter_image_files(
 
 
 def sha256_file(path: Path, chunk_size: int = 1024 * 1024) -> str:
-    """Return a streaming SHA-256 digest for a regular file."""
+    """Return a streaming SHA-256 digest for a regular, non-symlink file."""
     digest = hashlib.sha256()
-    with path.open("rb") as stream:
+    with _open_regular_file(path) as stream:
         while chunk := stream.read(chunk_size):
             digest.update(chunk)
     return digest.hexdigest()
@@ -126,7 +140,7 @@ def copy_without_overwrite(source: Path, destination: Path) -> CopyResult:
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary_name: str | None = None
     try:
-        with source.open("rb") as source_stream:
+        with _open_regular_file(source) as source_stream:
             descriptor, temporary_name = tempfile.mkstemp(
                 prefix=".photo-sorter-", suffix=".tmp", dir=destination.parent
             )

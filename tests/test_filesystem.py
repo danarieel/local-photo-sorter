@@ -9,6 +9,7 @@ from local_photo_sorter.filesystem import (
     find_exact_duplicates,
     iter_image_files,
     plan_destination,
+    sha256_file,
     validate_directories,
 )
 
@@ -89,6 +90,7 @@ def test_copy_applies_without_overwrite(tmp_path: Path) -> None:
     result = copy_without_overwrite(source, destination)
     assert result.status == "copied"
     assert destination.read_bytes() == b"fixture"
+    assert source.exists()
     assert copy_without_overwrite(source, destination).status == "already_present"
 
 
@@ -104,6 +106,8 @@ def test_symlinks_are_not_scanned_or_copied(tmp_path: Path) -> None:
         pytest.skip("symlinks are unavailable")
     assert list(iter_image_files(root, {".jpg"})) == [real]
     assert copy_without_overwrite(link, tmp_path / "out.jpg").status == "skipped"
+    with pytest.raises(OSError):
+        sha256_file(link)
 
 
 def test_destination_category_cannot_escape_root(tmp_path: Path) -> None:
