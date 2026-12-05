@@ -108,7 +108,9 @@ DEVICE_PREFERENCE = "auto"
 
 # ─── CLIP ─────────────────────────────────────────────────────────────────────
 
-def load_model(model_name=MODEL_NAME, device_preference=DEVICE_PREFERENCE):
+def load_model(model_name=None, device_preference=None):
+    model_name = model_name or MODEL_NAME
+    device_preference = device_preference or DEVICE_PREFERENCE
     if model_name not in MODEL_CONFIGS:
         raise ValueError(f"Unsupported model: {model_name}")
 
