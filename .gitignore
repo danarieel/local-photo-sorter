@@ -14,3 +14,27 @@ venv/
 .env.*
 *.pem
 *.key
+
+# Local photo libraries, generated output, and synthetic test assets.
+photos/
+photo-library/
+sorted/
+output/
+test-photos/
+test-images/
+test-data/
+fixtures/private/
+
+# Model weights and local inference caches.
+.cache/
+.cache-huggingface/
+open_clip_cache/
+models/
+checkpoints/
+*.pt
+*.pth
+*.safetensors
+
+# Runtime state.
+.sorter_manifest.jsonl
+sorter_errors.log

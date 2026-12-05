@@ -1,0 +1,5 @@
+# Deliberately excludes torch and open-clip-torch so CI remains CPU/GPU-stack-free.
+Pillow==13.0.0
+pillow-heif==1.9.0
+pytest==9.2.0
+ruff==0.17.6

@@ -1,0 +1,7 @@
+# CUDA 12.1 users: install matching torch/torchvision wheels from the PyTorch cu121 index;
+# see README.md. This default pin is the PyPI build.
+Pillow==13.0.0
+pillow-heif==1.9.0
+torch==2.5.1
+torchvision==0.20.1
+open-clip-torch==3.3.0
