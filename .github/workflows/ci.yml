@@ -20,7 +20,7 @@ jobs:
           cache: pip
       - name: Install package and development tools
         run: |
-          python -m pip install --upgrade pip
+          python -m pip install --upgrade pip "setuptools>=84.1.0" wheel
           python -m pip install -e ".[test]"
       - name: Compile
         run: python -m compileall -q src tests main.py
@@ -29,7 +29,7 @@ jobs:
       - name: Tests
         run: pytest
       - name: Dependency audit
-        run: pip-audit
+        run: pip-audit --skip-editable
       - name: Package smoke test
         run: |
           local-photo-sorter --help
