@@ -16,6 +16,10 @@ from .filesystem import (
 )
 
 
+def _scan_error(error: OSError) -> None:
+    print(f"scan error: {error}", file=sys.stderr)
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the command-line parser."""
     parser = argparse.ArgumentParser(
@@ -51,11 +55,11 @@ def _confirm() -> bool:
 def _run_sort(args: argparse.Namespace) -> int:
     try:
         source, destination = validate_directories(args.source, args.destination)
-    except (OSError, ValueError) as error:
+    except (OSError, RuntimeError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
 
-    files = list(iter_image_files(source, SUPPORTED_EXTENSIONS))
+    files = list(iter_image_files(source, SUPPORTED_EXTENSIONS, on_error=_scan_error))
     if not files:
         print("No supported image files found.")
         return 0
@@ -97,7 +101,7 @@ def _run_duplicates(args: argparse.Namespace) -> int:
     if source.is_symlink() or not source.exists() or not source.is_dir():
         print(f"error: source must be an existing non-symlink directory: {source}", file=sys.stderr)
         return 2
-    files = list(iter_image_files(source.resolve(), SUPPORTED_EXTENSIONS))
+    files = list(iter_image_files(source.resolve(), SUPPORTED_EXTENSIONS, on_error=_scan_error))
     groups, errors = find_exact_duplicates(files)
     print(f"Scanned: {len(files)} | Duplicate groups: {len(groups)} | Read errors: {len(errors)}")
     for group in groups:

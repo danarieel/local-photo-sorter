@@ -7,9 +7,9 @@ import os
 import shutil
 import stat
 import tempfile
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
 
 
 @dataclass(frozen=True)
@@ -47,9 +47,15 @@ def validate_directories(source: Path, destination: Path) -> tuple[Path, Path]:
     return source, destination
 
 
-def iter_image_files(root: Path, extensions: set[str]) -> Iterable[Path]:
+def iter_image_files(
+    root: Path,
+    extensions: set[str],
+    on_error: Callable[[OSError], None] | None = None,
+) -> Iterable[Path]:
     """Yield supported regular files without following symbolic links."""
-    for current, directories, filenames in os.walk(root, followlinks=False):
+    for current, directories, filenames in os.walk(
+        root, followlinks=False, onerror=on_error
+    ):
         current_path = Path(current)
         directories[:] = sorted(
             name for name in directories
@@ -59,7 +65,9 @@ def iter_image_files(root: Path, extensions: set[str]) -> Iterable[Path]:
             path = current_path / filename
             try:
                 mode = path.lstat().st_mode
-            except OSError:
+            except OSError as error:
+                if on_error is not None:
+                    on_error(error)
                 continue
             if stat.S_ISREG(mode) and path.suffix.lower() in extensions:
                 yield path
@@ -74,7 +82,9 @@ def sha256_file(path: Path, chunk_size: int = 1024 * 1024) -> str:
     return digest.hexdigest()
 
 
-def find_exact_duplicates(files: Iterable[Path]) -> tuple[list[DuplicateGroup], list[tuple[Path, str]]]:
+def find_exact_duplicates(
+    files: Iterable[Path],
+) -> tuple[list[DuplicateGroup], list[tuple[Path, str]]]:
     """Find byte-identical files and return per-file read errors separately."""
     by_digest: dict[str, list[Path]] = {}
     errors: list[tuple[Path, str]] = []
@@ -162,8 +172,9 @@ def apply_copy_plan(
     results: list[CopyResult] = []
     for source, destination in plan:
         if dry_run:
-            status = "would_copy" if not destination.exists() else (
-                "already_present" if _same_content(source, destination) else "conflict"
+            status = "would_copy" if not destination.exists() and not destination.is_symlink() else (
+                "already_present" if not destination.is_symlink() and _same_content(source, destination)
+                else "conflict"
             )
             results.append(CopyResult(source, destination, status))
         else:

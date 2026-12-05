@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from local_photo_sorter import filesystem
 from local_photo_sorter.filesystem import (
     apply_copy_plan,
     copy_without_overwrite,
@@ -46,8 +47,7 @@ def test_duplicate_names_do_not_overwrite(tmp_path: Path) -> None:
     first.write_bytes(b"first")
     second.write_bytes(b"second")
     destination = tmp_path / "out" / "people" / "photo.jpg"
-    result = copy_without_overwrite(first, destination)
-    assert result.status == "copied"
+    assert copy_without_overwrite(first, destination).status == "copied"
     collision = copy_without_overwrite(second, destination)
     assert collision.status == "conflict"
     assert destination.read_bytes() == b"first"
@@ -68,6 +68,18 @@ def test_dry_run_does_not_create_files(tmp_path: Path) -> None:
     result = apply_copy_plan([(source, destination)], dry_run=True)
     assert result[0].status == "would_copy"
     assert not destination.exists()
+
+
+def test_dry_run_reports_dangling_destination_symlink_as_conflict(tmp_path: Path) -> None:
+    source = tmp_path / "source.jpg"
+    destination = tmp_path / "out.jpg"
+    source.write_bytes(b"fixture")
+    try:
+        destination.symlink_to(tmp_path / "missing-target")
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are unavailable")
+    result = apply_copy_plan([(source, destination)], dry_run=True)
+    assert result[0].status == "conflict"
 
 
 def test_copy_applies_without_overwrite(tmp_path: Path) -> None:
@@ -115,6 +127,22 @@ def test_unreadable_file_is_reported(tmp_path: Path) -> None:
     groups, errors = find_exact_duplicates([missing])
     assert groups == []
     assert errors and errors[0][0] == missing
+
+
+def test_interrupted_copy_cleans_temporary_file(tmp_path: Path, monkeypatch) -> None:
+    source = tmp_path / "source.jpg"
+    destination = tmp_path / "out.jpg"
+    source.write_bytes(b"synthetic payload")
+
+    def fail_copy(_source, _destination):
+        _destination.write(b"partial")
+        raise OSError("simulated interruption")
+
+    monkeypatch.setattr(filesystem.shutil, "copyfileobj", fail_copy)
+    result = copy_without_overwrite(source, destination)
+    assert result.status == "error"
+    assert not destination.exists()
+    assert list(tmp_path.glob(".photo-sorter-*.tmp")) == []
 
 
 def test_repeat_plan_does_not_overwrite_existing_photo(tmp_path: Path) -> None:
