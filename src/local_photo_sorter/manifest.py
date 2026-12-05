@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Callable
 
 
 @dataclass(frozen=True)
@@ -23,7 +23,9 @@ def manifest_path(output: Path) -> Path:
     return output / ".sorter_manifest.jsonl"
 
 
-def read_manifest(path: Path, on_error: Callable[[str], None] | None = None) -> list[ManifestEntry]:
+def read_manifest(
+    path: Path, on_error: Callable[[str], None] | None = None
+) -> list[ManifestEntry]:
     entries: list[ManifestEntry] = []
     if not path.exists():
         return entries

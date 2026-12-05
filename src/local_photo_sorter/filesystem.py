@@ -116,7 +116,9 @@ def choose_keeper(paths: Iterable[Path]) -> Path:
     return min(candidates, key=keeper_key)
 
 
-def find_exact_duplicates(files: Iterable[Path]) -> tuple[list[DuplicateGroup], list[tuple[Path, str]]]:
+def find_exact_duplicates(
+    files: Iterable[Path],
+) -> tuple[list[DuplicateGroup], list[tuple[Path, str]]]:
     """Group byte-identical non-empty files and return read errors separately."""
     by_digest: dict[str, list[Path]] = {}
     errors: list[tuple[Path, str]] = []
@@ -136,8 +138,10 @@ def find_exact_duplicates(files: Iterable[Path]) -> tuple[list[DuplicateGroup], 
 
 def _same_content(source: Path, destination: Path) -> bool:
     try:
-        return (source.stat().st_size == destination.stat().st_size
-                and sha256_file(source) == sha256_file(destination))
+        return (
+            source.stat().st_size == destination.stat().st_size
+            and sha256_file(source) == sha256_file(destination)
+        )
     except OSError:
         return False
 
@@ -155,7 +159,10 @@ def choose_destination(source: Path, root: Path, category: str) -> tuple[Path, s
     if not candidate.is_symlink():
         try:
             src_info, dst_info = source.stat(), candidate.stat()
-            if src_info.st_size == dst_info.st_size and src_info.st_mtime_ns == dst_info.st_mtime_ns:
+            if (
+                src_info.st_size == dst_info.st_size
+                and src_info.st_mtime_ns == dst_info.st_mtime_ns
+            ):
                 return candidate, "already_present"
         except OSError:
             pass
@@ -165,12 +172,20 @@ def choose_destination(source: Path, root: Path, category: str) -> tuple[Path, s
     suffix_path = candidate.with_name(f"{candidate.stem}_{digest}{candidate.suffix}")
     if not suffix_path.exists() and not suffix_path.is_symlink():
         return suffix_path, "new"
-    if suffix_path.is_file() and not suffix_path.is_symlink() and _same_content(source, suffix_path):
+    if (
+        suffix_path.is_file()
+        and not suffix_path.is_symlink()
+        and _same_content(source, suffix_path)
+    ):
         return suffix_path, "already_present"
     path_hash = hashlib.sha256(str(source.resolve()).encode("utf-8")).hexdigest()[:8]
     final_path = candidate.with_name(f"{candidate.stem}_{digest}_{path_hash}{candidate.suffix}")
     if final_path.exists() or final_path.is_symlink():
-        if final_path.is_file() and not final_path.is_symlink() and _same_content(source, final_path):
+        if (
+            final_path.is_file()
+            and not final_path.is_symlink()
+            and _same_content(source, final_path)
+        ):
             return final_path, "already_present"
         raise FileExistsError(f"Destination collision could not be resolved safely: {final_path}")
     return final_path, "new"

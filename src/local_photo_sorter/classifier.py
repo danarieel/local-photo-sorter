@@ -14,14 +14,31 @@ pillow_heif.register_heif_opener()
 SUPPORTED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".heic", ".heif"}
 BATCH_SIZE = 16
 CATEGORIES: dict[str, tuple[str, ...]] = {
-    "people": ("a photo of a person", "a selfie", "a portrait of a human", "a group of people"),
-    "docs": ("a photo of a document", "a scanned document", "a photo of a receipt", "handwritten notes"),
+    "people": (
+        "a photo of a person", "a selfie", "a portrait of a human", "a group of people"
+    ),
+    "docs": (
+        "a photo of a document", "a scanned document",
+        "a photo of a receipt", "handwritten notes",
+    ),
     "memes": ("an internet meme", "a funny image with text", "a humorous image macro"),
-    "screenshots": ("a screenshot of a mobile app", "a screenshot of a computer desktop", "a screenshot of a website"),
-    "animals": ("a photo of a cat", "a photo of a dog", "a photo of an animal", "wildlife photography"),
-    "landscapes": ("a landscape photo", "a photo of nature", "a photo of mountains", "a sunset or sunrise photo"),
+    "screenshots": (
+        "a screenshot of a mobile app", "a screenshot of a computer desktop",
+        "a screenshot of a website",
+    ),
+    "animals": (
+        "a photo of a cat", "a photo of a dog",
+        "a photo of an animal", "wildlife photography",
+    ),
+    "landscapes": (
+        "a landscape photo", "a photo of nature",
+        "a photo of mountains", "a sunset or sunrise photo",
+    ),
     "food": ("a photo of food", "a photo of a meal", "a photo of a drink", "food photography"),
-    "other": ("an abstract image", "a random object", "a photo of a building", "a miscellaneous photo"),
+    "other": (
+        "an abstract image", "a random object",
+        "a photo of a building", "a miscellaneous photo",
+    ),
 }
 
 

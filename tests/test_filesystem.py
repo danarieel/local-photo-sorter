@@ -3,8 +3,14 @@ from pathlib import Path
 import pytest
 
 from local_photo_sorter.filesystem import (
-    choose_destination, choose_keeper, copy_without_overwrite, find_exact_duplicates,
-    iter_image_files, normalize_path, validate_directories, validate_single_directory,
+    choose_destination,
+    choose_keeper,
+    copy_without_overwrite,
+    find_exact_duplicates,
+    iter_image_files,
+    normalize_path,
+    validate_directories,
+    validate_single_directory,
 )
 
 
@@ -53,12 +59,13 @@ def test_choose_destination_adds_content_suffix_and_never_overwrites(tmp_path: P
 
 
 def test_choose_destination_identical_size_and_mtime_is_existing(tmp_path: Path) -> None:
+    import os
+
     source = tmp_path / "source.jpg"
     source.write_bytes(b"same")
     target = tmp_path / "out" / "people" / source.name
     target.parent.mkdir(parents=True)
     target.write_bytes(b"copy")
-    import os
     os.utime(target, ns=(source.stat().st_atime_ns, source.stat().st_mtime_ns))
     selected, state = choose_destination(source, tmp_path / "out", "people")
     assert selected == target
@@ -73,13 +80,14 @@ def test_iter_skips_no_extension_and_directory_named_jpg(tmp_path: Path) -> None
 
 
 def test_duplicate_keeper_is_deterministic_and_empty_files_ignored(tmp_path: Path) -> None:
+    import os
+
     a = tmp_path / "a-long-name.jpg"
     b = tmp_path / "b.jpg"
     c = tmp_path / "empty.jpg"
     a.write_bytes(b"same")
     b.write_bytes(b"same")
     c.write_bytes(b"")
-    import os
     os.utime(a, ns=(10, 10))
     os.utime(b, ns=(10, 10))
     assert choose_keeper([a, b]) == b
@@ -96,10 +104,11 @@ def test_unreadable_duplicate_path_is_reported(tmp_path: Path) -> None:
 
 
 def test_copy_errors_are_reported_not_silenced(tmp_path: Path, monkeypatch) -> None:
+    from local_photo_sorter import filesystem
+
     source = tmp_path / "source.jpg"
     source.write_bytes(b"x")
     destination = tmp_path / "out" / "source.jpg"
-    from local_photo_sorter import filesystem
 
     def fail_copy(_source, _destination):
         raise OSError("simulated disk full")

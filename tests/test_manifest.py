@@ -2,7 +2,11 @@ from pathlib import Path
 
 from local_photo_sorter.filesystem import normalize_path
 from local_photo_sorter.manifest import (
-    ManifestEntry, append_manifest, is_processed, latest_entries, read_manifest,
+    ManifestEntry,
+    append_manifest,
+    is_processed,
+    latest_entries,
+    read_manifest,
 )
 
 
@@ -48,5 +52,6 @@ def test_corrupt_last_manifest_line_is_ignored(tmp_path: Path) -> None:
 
 def test_normalize_path_quotes_and_relative_path(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)
-    assert normalize_path('  "./folder with spaces"  ') == (tmp_path / "folder with spaces").resolve()
+    expected = (tmp_path / "folder with spaces").resolve()
+    assert normalize_path('  "./folder with spaces"  ') == expected
     assert normalize_path("'./folder'") == (tmp_path / "folder").resolve()

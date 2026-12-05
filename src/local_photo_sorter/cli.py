@@ -37,14 +37,21 @@ def build_parser() -> argparse.ArgumentParser:
         sub.add_argument("--model", default="ViT-L-14", choices=("ViT-B-32", "ViT-L-14"))
         sub.add_argument("--device", default="auto", choices=("auto", "cpu", "cuda"))
         mode = sub.add_mutually_exclusive_group()
-        mode.add_argument("--apply", action="store_true", help="Write copies and update the manifest")
+        mode.add_argument(
+            "--apply", action="store_true", help="Write copies and update the manifest"
+        )
         mode.add_argument("--dry-run", action="store_true", help="Preview only (the default)")
     dedupe = subparsers.add_parser("dedupe")
     dedupe.add_argument("--input", type=normalize_path)
     dedupe.add_argument("--output", type=normalize_path)
     mode = dedupe.add_mutually_exclusive_group()
-    mode.add_argument("--dry-run", action="store_true", help="Show groups without deleting (default)")
-    mode.add_argument("--apply", action="store_true", help="Request deletion after interactive confirmation")
+    mode.add_argument(
+        "--dry-run", action="store_true", help="Show groups without deleting (default)"
+    )
+    mode.add_argument(
+        "--apply", action="store_true",
+        help="Request deletion after interactive confirmation",
+    )
     return parser
 
 
@@ -171,7 +178,10 @@ def _run_dedupe(args: argparse.Namespace) -> int:
     if input_root is not None and input_root == root:
         print("WARNING: dedupe target is the original input directory; deletion affects originals.")
     if direct_files or not category_dirs:
-        print("WARNING: no category layout detected; deletion may affect files directly in this folder.")
+        print(
+            "WARNING: no category layout detected; deletion may affect files directly "
+            "in this folder."
+        )
     files = list(iter_image_files(root, SUPPORTED_EXTENSIONS))
     groups, errors = find_exact_duplicates(files)
     reclaimable = 0
@@ -231,13 +241,17 @@ def interactive_menu() -> int:
         source = normalize_path(input("Input directory: "))
         if choice == "3":
             target = normalize_path(input("Dedupe target directory: "))
-            return _run_dedupe(argparse.Namespace(input=source, output=target, dry_run=True, apply=False))
+            namespace = argparse.Namespace(
+                input=source, output=target, dry_run=True, apply=False
+            )
+            return _run_dedupe(namespace)
         output = normalize_path(input("Output directory: "))
     except ValueError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
     namespace = argparse.Namespace(
-        input=source, output=output, model="ViT-L-14", device="auto", apply=False, dry_run=True
+        input=source, output=output, model="ViT-L-14",
+        device="auto", apply=False, dry_run=True,
     )
     return _run_sort(namespace)
 
