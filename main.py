@@ -102,16 +102,31 @@ CATEGORIES = {
 
 SUPPORTED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".heic", ".heif"}
 BATCH_SIZE = 16
+MODEL_CONFIGS = {"ViT-B-32": "openai", "ViT-L-14": "openai"}
+MODEL_NAME = "ViT-L-14"
+DEVICE_PREFERENCE = "auto"
 
 # ─── CLIP ─────────────────────────────────────────────────────────────────────
 
-def load_model():
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+def load_model(model_name=MODEL_NAME, device_preference=DEVICE_PREFERENCE):
+    if model_name not in MODEL_CONFIGS:
+        raise ValueError(f"Unsupported model: {model_name}")
+
+    if device_preference == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("CUDA was requested but is not available")
+
+    device = (
+        "cuda" if device_preference == "auto" and torch.cuda.is_available()
+        else "cpu" if device_preference == "auto"
+        else device_preference
+    )
     print(f"[*] Device: {device}")
-    print("[*] Loading CLIP ViT-L/14...")
-    model, _, preprocess = open_clip.create_model_and_transforms("ViT-L-14", pretrained="openai")
+    print(f"[*] Loading CLIP {model_name}...")
+    model, _, preprocess = open_clip.create_model_and_transforms(
+        model_name, pretrained=MODEL_CONFIGS[model_name]
+    )
     model = model.to(device).eval()
-    tokenizer = open_clip.get_tokenizer("ViT-L-14")
+    tokenizer = open_clip.get_tokenizer(model_name)
     return model, preprocess, tokenizer, device
 
 
@@ -166,7 +181,7 @@ def run_classification(input_dir, output_dir, model, preprocess, cat_features, c
             try:
                 shutil.copy2(file, dest)
                 stats[category] += 1
-            except Exception:
+            except (OSError, ValueError, RuntimeError):
                 errors += 1
 
     with tqdm(total=len(files), unit="photo") as pbar:
@@ -175,7 +190,7 @@ def run_classification(input_dir, output_dir, model, preprocess, cat_features, c
                 img = preprocess(Image.open(file).convert("RGB"))
                 batch_files.append(file)
                 batch_tensors.append(img)
-            except Exception:
+            except (OSError, ValueError, RuntimeError):
                 errors += 1
                 pbar.update(1)
                 continue
@@ -254,7 +269,7 @@ def action_remove_dupes():
         try:
             h = hashlib.md5(f.read_bytes()).hexdigest()
             hashes[h].append(f)
-        except Exception:
+        except OSError:
             errors += 1
 
     dupes = {h: paths for h, paths in hashes.items() if len(paths) > 1}
@@ -287,8 +302,8 @@ def action_remove_dupes():
             try:
                 p.unlink()
                 deleted += 1
-            except Exception as e:
-                print(f"[!] Could not delete {p.name}: {e}")
+            except OSError as exc:
+                print(f"[!] Could not delete {p.name}: {exc}")
 
     print(f"[*] Deleted: {deleted} files, freed {total_size / 1024 / 1024:.1f} MB")
 
@@ -300,10 +315,43 @@ MENU = {
     "3": ("Remove duplicates",  action_remove_dupes),
 }
 
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Classify and organize local photos with CLIP."
+    )
+    parser.add_argument(
+        "--model",
+        choices=MODEL_CONFIGS,
+        default="ViT-L-14",
+        help="CLIP model (default: ViT-L-14).",
+    )
+    parser.add_argument(
+        "--device",
+        choices=("auto", "cpu", "cuda"),
+        default="auto",
+        help="Inference device (default: auto).",
+    )
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=16,
+        help="Number of images per inference batch (default: 16).",
+    )
+    return parser.parse_args()
+
+
 def main():
+    global MODEL_NAME, DEVICE_PREFERENCE, BATCH_SIZE
+    args = parse_args()
+    if args.batch_size < 1:
+        raise SystemExit("--batch-size must be greater than zero")
+    MODEL_NAME = args.model
+    DEVICE_PREFERENCE = args.device
+    BATCH_SIZE = args.batch_size
+
     print("=" * 40)
     print("   Local AI Photo Sorter")
-    print("   CLIP ViT-L/14 | fully local")
+    print(f"   CLIP {MODEL_NAME} | fully local")
     print("=" * 40)
 
     while True:
