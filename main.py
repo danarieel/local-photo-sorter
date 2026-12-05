@@ -218,11 +218,15 @@ def action_sort():
     input_dir  = Path(input("Input folder (with photos): ").strip())
     output_dir = Path(input("Output folder: ").strip())
 
-    if not input_dir.exists():
-        print(f"[!] Not found: {input_dir}")
+    if not input_dir.is_dir():
+        print(f"[!] Input folder not found: {input_dir}")
         return
 
-    files = [f for f in input_dir.rglob("*") if f.suffix.lower() in SUPPORTED_EXTENSIONS]
+    if output_dir.resolve().is_relative_to(input_dir.resolve()):
+        print("[!] Output folder must not be inside the input folder.")
+        return
+
+    files = [f for f in input_dir.rglob("*") if f.is_file() and f.suffix.lower() in SUPPORTED_EXTENSIONS]
     print(f"[*] Found: {len(files)} files")
 
     model, preprocess, tokenizer, device = load_model()
