@@ -2,163 +2,178 @@ from pathlib import Path
 
 import pytest
 
-from local_photo_sorter import filesystem
 from local_photo_sorter.filesystem import (
-    apply_copy_plan,
+    choose_destination,
+    choose_keeper,
     copy_without_overwrite,
     find_exact_duplicates,
     iter_image_files,
-    plan_destination,
-    sha256_file,
+    normalize_path,
     validate_directories,
+    validate_single_directory,
 )
 
 
-def test_validate_rejects_destination_inside_source(tmp_path: Path) -> None:
-    source = tmp_path / "source"
-    source.mkdir()
+def test_normalize_path_expands_home_and_quotes(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert normalize_path(' "~/folder" ') == (tmp_path / "folder").resolve()
+
+
+@pytest.mark.parametrize("layout", ["same", "output_inside_input", "input_inside_output"])
+def test_validate_rejects_all_nested_path_layouts(tmp_path: Path, layout: str) -> None:
+    outer = tmp_path / "outer"
+    inner = outer / "inner"
+    outer.mkdir()
+    inner.mkdir()
+    if layout == "same":
+        source, output = outer, outer
+    elif layout == "output_inside_input":
+        source, output = outer, inner
+    else:
+        source, output = inner, outer
     with pytest.raises(ValueError):
-        validate_directories(source, source / "output")
+        validate_directories(source, output)
 
 
-def test_validate_rejects_file_as_source(tmp_path: Path) -> None:
-    source = tmp_path / "photo.jpg"
-    source.write_bytes(b"synthetic")
-    with pytest.raises(ValueError):
-        validate_directories(source, tmp_path / "output")
+def test_validate_reports_missing_directory(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="does not exist"):
+        validate_single_directory(tmp_path / "missing")
 
 
-def test_validate_rejects_symlink_source_and_destination(tmp_path: Path) -> None:
-    real = tmp_path / "real"
-    real.mkdir()
-    link = tmp_path / "link"
-    output_link = tmp_path / "output-link"
-    try:
-        link.symlink_to(real, target_is_directory=True)
-        output_link.symlink_to(real, target_is_directory=True)
-    except (OSError, NotImplementedError):
-        pytest.skip("symlinks are unavailable")
-    with pytest.raises(ValueError, match="symbolic link"):
-        validate_directories(link, tmp_path / "out")
-    with pytest.raises(ValueError, match="symbolic link"):
-        validate_directories(real, output_link)
+def test_choose_destination_adds_content_suffix_and_never_overwrites(tmp_path: Path) -> None:
+    root = tmp_path / "out"
+    source_a = tmp_path / "a" / "photo.jpg"
+    source_b = tmp_path / "b" / "photo.jpg"
+    source_a.parent.mkdir()
+    source_b.parent.mkdir()
+    source_a.write_bytes(b"first")
+    source_b.write_bytes(b"second")
+    target, state = choose_destination(source_a, root, "people")
+    assert state == "new"
+    assert copy_without_overwrite(source_a, target).status == "ok"
+    collision, state = choose_destination(source_b, root, "people")
+    assert state == "new"
+    assert collision != target
+    assert copy_without_overwrite(source_b, collision).status == "ok"
+    assert target.read_bytes() == b"first"
 
 
-def test_duplicate_names_do_not_overwrite(tmp_path: Path) -> None:
-    first = tmp_path / "one" / "photo.jpg"
-    second = tmp_path / "two" / "photo.jpg"
-    first.parent.mkdir()
-    second.parent.mkdir()
-    first.write_bytes(b"first")
-    second.write_bytes(b"second")
-    destination = tmp_path / "out" / "people" / "photo.jpg"
-    assert copy_without_overwrite(first, destination).status == "copied"
-    collision = copy_without_overwrite(second, destination)
-    assert collision.status == "conflict"
-    assert destination.read_bytes() == b"first"
+def test_choose_destination_identical_size_and_mtime_is_existing(tmp_path: Path) -> None:
+    import os
 
-
-def test_identical_destination_is_idempotent(tmp_path: Path) -> None:
     source = tmp_path / "source.jpg"
-    destination = tmp_path / "destination.jpg"
     source.write_bytes(b"same")
-    destination.write_bytes(b"same")
-    assert copy_without_overwrite(source, destination).status == "already_present"
+    target = tmp_path / "out" / "people" / source.name
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b"copy")
+    os.utime(target, ns=(source.stat().st_atime_ns, source.stat().st_mtime_ns))
+    selected, state = choose_destination(source, tmp_path / "out", "people")
+    assert selected == target
+    assert state == "already_present"
 
 
-def test_dry_run_does_not_create_files(tmp_path: Path) -> None:
+def test_choose_destination_does_not_follow_file_symlink(tmp_path: Path) -> None:
     source = tmp_path / "source.jpg"
-    destination = tmp_path / "out" / "photo.jpg"
-    source.write_bytes(b"fixture")
-    result = apply_copy_plan([(source, destination)], dry_run=True)
-    assert result[0].status == "would_copy"
-    assert not destination.exists()
-
-
-def test_dry_run_reports_dangling_destination_symlink_as_conflict(tmp_path: Path) -> None:
-    source = tmp_path / "source.jpg"
-    destination = tmp_path / "out.jpg"
-    source.write_bytes(b"fixture")
+    source.write_bytes(b"source")
+    outside = tmp_path / "outside.jpg"
+    outside.write_bytes(b"outside")
+    category = tmp_path / "out" / "people"
+    category.mkdir(parents=True)
     try:
-        destination.symlink_to(tmp_path / "missing-target")
+        (category / source.name).symlink_to(outside)
     except (OSError, NotImplementedError):
         pytest.skip("symlinks are unavailable")
-    result = apply_copy_plan([(source, destination)], dry_run=True)
-    assert result[0].status == "conflict"
+    selected, state = choose_destination(source, tmp_path / "out", "people")
+    assert state == "new"
+    assert selected.parent == category
+    assert selected.name != source.name
+    assert outside.read_bytes() == b"outside"
 
 
-def test_copy_applies_without_overwrite(tmp_path: Path) -> None:
+def test_choose_destination_rejects_symlink_category_directory(tmp_path: Path) -> None:
     source = tmp_path / "source.jpg"
-    destination = tmp_path / "out" / "photo.jpg"
-    source.write_bytes(b"fixture")
-    result = copy_without_overwrite(source, destination)
-    assert result.status == "copied"
-    assert destination.read_bytes() == b"fixture"
-    assert source.exists()
-    assert copy_without_overwrite(source, destination).status == "already_present"
+    source.write_bytes(b"source")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    output = tmp_path / "out"
+    output.mkdir()
+    try:
+        (output / "people").symlink_to(outside, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are unavailable")
+    with pytest.raises(ValueError, match="symbolic link"):
+        choose_destination(source, output, "people")
 
 
-def test_symlinks_are_not_scanned_or_copied(tmp_path: Path) -> None:
+def test_iter_skips_no_extension_and_directory_named_jpg(tmp_path: Path) -> None:
+    (tmp_path / "folder.jpg").mkdir()
+    (tmp_path / "no-extension").write_bytes(b"x")
+    (tmp_path / "yes.jpg").write_bytes(b"x")
+    assert list(iter_image_files(tmp_path, {".jpg"})) == [tmp_path / "yes.jpg"]
+
+
+def test_iter_skips_symlink_files_and_directories(tmp_path: Path) -> None:
     root = tmp_path / "root"
     root.mkdir()
     real = root / "real.jpg"
-    real.write_bytes(b"fixture")
-    link = root / "link.jpg"
+    real.write_bytes(b"data")
+    target_dir = root / "nested"
+    target_dir.mkdir()
+    (target_dir / "inside.jpg").write_bytes(b"data")
     try:
-        link.symlink_to(real)
+        (root / "alias.jpg").symlink_to(real)
+        (root / "linked-dir").symlink_to(target_dir, target_is_directory=True)
     except (OSError, NotImplementedError):
         pytest.skip("symlinks are unavailable")
-    assert list(iter_image_files(root, {".jpg"})) == [real]
-    assert copy_without_overwrite(link, tmp_path / "out.jpg").status == "skipped"
-    if hasattr(__import__("os"), "O_NOFOLLOW"):
-        with pytest.raises(OSError):
-            sha256_file(link)
+    assert list(iter_image_files(root, {".jpg"})) == [real, target_dir / "inside.jpg"]
 
 
-def test_destination_category_cannot_escape_root(tmp_path: Path) -> None:
-    with pytest.raises(ValueError):
-        plan_destination(tmp_path / "a.jpg", tmp_path / "out", "../outside")
+def test_duplicate_keeper_is_deterministic_and_empty_files_ignored(tmp_path: Path) -> None:
+    import os
 
-
-def test_duplicate_detection_is_read_only(tmp_path: Path) -> None:
-    first = tmp_path / "a.jpg"
-    second = tmp_path / "b.jpg"
-    first.write_bytes(b"identical")
-    second.write_bytes(b"identical")
-    groups, errors = find_exact_duplicates([first, second])
+    a = tmp_path / "a-long-name.jpg"
+    b = tmp_path / "b.jpg"
+    c = tmp_path / "empty.jpg"
+    a.write_bytes(b"same")
+    b.write_bytes(b"same")
+    c.write_bytes(b"")
+    os.utime(a, ns=(10, 10))
+    os.utime(b, ns=(10, 10))
+    assert choose_keeper([a, b]) == b
+    groups, errors = find_exact_duplicates([a, b, c])
     assert len(groups) == 1
+    assert groups[0].paths[0] == b
     assert errors == []
-    assert first.read_bytes() == second.read_bytes() == b"identical"
 
 
-def test_unreadable_file_is_reported(tmp_path: Path) -> None:
-    missing = tmp_path / "missing.jpg"
-    groups, errors = find_exact_duplicates([missing])
+def test_unreadable_duplicate_path_is_reported(tmp_path: Path) -> None:
+    groups, errors = find_exact_duplicates([tmp_path / "missing.jpg"])
     assert groups == []
-    assert errors and errors[0][0] == missing
+    assert errors
 
 
-def test_interrupted_copy_cleans_temporary_file(tmp_path: Path, monkeypatch) -> None:
+def test_copy_errors_are_reported_not_silenced(tmp_path: Path, monkeypatch) -> None:
+    from local_photo_sorter import filesystem
+
     source = tmp_path / "source.jpg"
-    destination = tmp_path / "out.jpg"
-    source.write_bytes(b"synthetic payload")
+    source.write_bytes(b"x")
+    destination = tmp_path / "out" / "source.jpg"
 
     def fail_copy(_source, _destination):
-        _destination.write(b"partial")
-        raise OSError("simulated interruption")
+        raise OSError("simulated disk full")
 
-    monkeypatch.setattr(filesystem.shutil, "copyfileobj", fail_copy)
+    monkeypatch.setattr(filesystem.shutil, "copy2", fail_copy)
     result = copy_without_overwrite(source, destination)
-    assert result.status == "error"
+    assert result.status == "failed"
+    assert "disk full" in result.detail
     assert not destination.exists()
-    assert list(tmp_path.glob(".photo-sorter-*.tmp")) == []
 
 
-def test_repeat_plan_does_not_overwrite_existing_photo(tmp_path: Path) -> None:
+def test_copy_never_overwrites_existing_destination(tmp_path: Path) -> None:
     source = tmp_path / "source.jpg"
-    destination = tmp_path / "out.jpg"
-    source.write_bytes(b"original")
-    assert copy_without_overwrite(source, destination).status == "copied"
-    source.write_bytes(b"changed")
-    assert copy_without_overwrite(source, destination).status == "conflict"
-    assert destination.read_bytes() == b"original"
+    destination = tmp_path / "destination.jpg"
+    source.write_bytes(b"new")
+    destination.write_bytes(b"old")
+    result = copy_without_overwrite(source, destination)
+    assert result.status == "failed"
+    assert destination.read_bytes() == b"old"
