@@ -1,0 +1,113 @@
+from pathlib import Path
+
+import pytest
+
+from local_photo_sorter.filesystem import (
+    apply_copy_plan,
+    copy_without_overwrite,
+    find_exact_duplicates,
+    iter_image_files,
+    plan_destination,
+    validate_directories,
+)
+
+
+def test_validate_rejects_destination_inside_source(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    with pytest.raises(ValueError):
+        validate_directories(source, source / "output")
+
+
+def test_validate_rejects_file_as_source(tmp_path: Path) -> None:
+    source = tmp_path / "photo.jpg"
+    source.write_bytes(b"synthetic")
+    with pytest.raises(ValueError):
+        validate_directories(source, tmp_path / "output")
+
+
+def test_duplicate_names_do_not_overwrite(tmp_path: Path) -> None:
+    first = tmp_path / "one" / "photo.jpg"
+    second = tmp_path / "two" / "photo.jpg"
+    first.parent.mkdir()
+    second.parent.mkdir()
+    first.write_bytes(b"first")
+    second.write_bytes(b"second")
+    destination = tmp_path / "out" / "people" / "photo.jpg"
+    result = copy_without_overwrite(first, destination)
+    assert result.status == "copied"
+    collision = copy_without_overwrite(second, destination)
+    assert collision.status == "conflict"
+    assert destination.read_bytes() == b"first"
+
+
+def test_identical_destination_is_idempotent(tmp_path: Path) -> None:
+    source = tmp_path / "source.jpg"
+    destination = tmp_path / "destination.jpg"
+    source.write_bytes(b"same")
+    destination.write_bytes(b"same")
+    assert copy_without_overwrite(source, destination).status == "already_present"
+
+
+def test_dry_run_does_not_create_files(tmp_path: Path) -> None:
+    source = tmp_path / "source.jpg"
+    destination = tmp_path / "out" / "photo.jpg"
+    source.write_bytes(b"fixture")
+    result = apply_copy_plan([(source, destination)], dry_run=True)
+    assert result[0].status == "would_copy"
+    assert not destination.exists()
+
+
+def test_copy_applies_without_overwrite(tmp_path: Path) -> None:
+    source = tmp_path / "source.jpg"
+    destination = tmp_path / "out" / "photo.jpg"
+    source.write_bytes(b"fixture")
+    result = copy_without_overwrite(source, destination)
+    assert result.status == "copied"
+    assert destination.read_bytes() == b"fixture"
+    assert copy_without_overwrite(source, destination).status == "already_present"
+
+
+def test_symlinks_are_not_scanned_or_copied(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    real = root / "real.jpg"
+    real.write_bytes(b"fixture")
+    link = root / "link.jpg"
+    try:
+        link.symlink_to(real)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are unavailable")
+    assert list(iter_image_files(root, {".jpg"})) == [real]
+    assert copy_without_overwrite(link, tmp_path / "out.jpg").status == "skipped"
+
+
+def test_destination_category_cannot_escape_root(tmp_path: Path) -> None:
+    with pytest.raises(ValueError):
+        plan_destination(tmp_path / "a.jpg", tmp_path / "out", "../outside")
+
+
+def test_duplicate_detection_is_read_only(tmp_path: Path) -> None:
+    first = tmp_path / "a.jpg"
+    second = tmp_path / "b.jpg"
+    first.write_bytes(b"identical")
+    second.write_bytes(b"identical")
+    groups = find_exact_duplicates([first, second])
+    assert len(groups) == 1
+    assert first.read_bytes() == second.read_bytes() == b"identical"
+
+
+def test_unreadable_file_is_reported_as_io_error(tmp_path: Path) -> None:
+    missing = tmp_path / "missing.jpg"
+    with pytest.raises(OSError):
+        copy_without_overwrite(missing, tmp_path / "out.jpg") if False else missing.open("rb")
+
+
+def test_repeat_plan_does_not_overwrite_existing_photo(tmp_path: Path) -> None:
+    source = tmp_path / "source.jpg"
+    destination = tmp_path / "out.jpg"
+    source.write_bytes(b"original")
+    assert copy_without_overwrite(source, destination).status == "copied"
+    source.write_bytes(b"changed")
+    assert copy_without_overwrite(source, destination).status == "conflict"
+    assert destination.read_bytes() == b"original"

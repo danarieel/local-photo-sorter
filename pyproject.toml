@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "local-photo-sorter"
+version = "0.2.0"
+description = "Local-first photo classification and safe file organization"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { file = "LICENSE" }
+dependencies = ["Pillow>=10.0", "pillow-heif>=0.15"]
+
+[project.optional-dependencies]
+ai = ["torch>=2.2", "open-clip-torch>=2.24"]
+test = ["pytest>=8.0", "ruff>=0.6", "pip-audit>=2.7"]
+
+[project.scripts]
+local-photo-sorter = "local_photo_sorter.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
