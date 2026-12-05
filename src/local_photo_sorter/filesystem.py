@@ -53,7 +53,10 @@ def validate_directories(source: Path, destination: Path) -> tuple[Path, Path]:
     if not source.is_dir():
         raise ValueError(f"Source is not a directory: {source}")
 
-    destination = destination.expanduser().resolve(strict=False)
+    destination = destination.expanduser()
+    if destination.is_symlink():
+        raise ValueError("A symbolic link cannot be used as the destination directory")
+    destination = destination.resolve(strict=False)
     if destination == source or source in destination.parents:
         raise ValueError("Destination must not be the source directory or inside it")
     if destination.exists() and not destination.is_dir():

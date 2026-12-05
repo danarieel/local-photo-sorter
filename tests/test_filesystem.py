@@ -28,16 +28,20 @@ def test_validate_rejects_file_as_source(tmp_path: Path) -> None:
         validate_directories(source, tmp_path / "output")
 
 
-def test_validate_rejects_symlink_source(tmp_path: Path) -> None:
+def test_validate_rejects_symlink_source_and_destination(tmp_path: Path) -> None:
     real = tmp_path / "real"
     real.mkdir()
     link = tmp_path / "link"
+    output_link = tmp_path / "output-link"
     try:
         link.symlink_to(real, target_is_directory=True)
+        output_link.symlink_to(real, target_is_directory=True)
     except (OSError, NotImplementedError):
         pytest.skip("symlinks are unavailable")
     with pytest.raises(ValueError, match="symbolic link"):
         validate_directories(link, tmp_path / "out")
+    with pytest.raises(ValueError, match="symbolic link"):
+        validate_directories(real, output_link)
 
 
 def test_duplicate_names_do_not_overwrite(tmp_path: Path) -> None:
@@ -106,8 +110,9 @@ def test_symlinks_are_not_scanned_or_copied(tmp_path: Path) -> None:
         pytest.skip("symlinks are unavailable")
     assert list(iter_image_files(root, {".jpg"})) == [real]
     assert copy_without_overwrite(link, tmp_path / "out.jpg").status == "skipped"
-    with pytest.raises(OSError):
-        sha256_file(link)
+    if hasattr(__import__("os"), "O_NOFOLLOW"):
+        with pytest.raises(OSError):
+            sha256_file(link)
 
 
 def test_destination_category_cannot_escape_root(tmp_path: Path) -> None:

@@ -40,6 +40,13 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _confirm() -> bool:
+    try:
+        return input("Copy files to the destination? Type 'yes' to continue: ").strip() == "yes"
+    except (EOFError, KeyboardInterrupt):
+        return False
+
+
 def _run_sort(args: argparse.Namespace) -> int:
     try:
         source, destination = validate_directories(args.source, args.destination)
@@ -80,12 +87,10 @@ def _run_sort(args: argparse.Namespace) -> int:
 
     results = apply_copy_plan(plan, dry_run=not args.apply)
     for result in results:
-        if not args.apply or args.verbose or result.status in {"conflict", "error", "skipped"}:
-            message = (
-                f"{result.status}: {result.source} -> "
-                f"{result.destination} {result.detail}"
-            )
-            print(message.rstrip())
+        message = f"{result.status}: {result.source} -> {result.destination}"
+        if args.verbose and result.detail:
+            message += f" ({result.detail})"
+        print(message)
 
     counts: dict[str, int] = {}
     for result in results:
@@ -123,13 +128,6 @@ def _run_duplicates(args: argparse.Namespace) -> int:
         print(f"error: {path}: {error}", file=sys.stderr)
     print("No files were modified. Duplicate removal is intentionally unsupported.")
     return 1 if error_count else 0
-
-
-def _confirm() -> bool:
-    try:
-        return input("Copy files to the destination? Type 'yes' to continue: ").strip() == "yes"
-    except (EOFError, KeyboardInterrupt):
-        return False
 
 
 def main(argv: list[str] | None = None) -> int:
